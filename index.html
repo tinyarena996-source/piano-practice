@@ -186,6 +186,11 @@ kbd{font-family:var(--f-mono);font-size:.74rem;border:1px solid var(--line);bord
   .hud b{font-size:1.5rem}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 放大: only the stage card stays, filling the window */
+#bigBtn .i-small{display:none} html.big #bigBtn .i-small{display:block} html.big #bigBtn .i-big{display:none}
+html.big header,html.big .map,html.big .rail,html.big #storeBanner:not([hidden]),html.big .stagecard~*{display:none!important}
+html.big .main{grid-template-columns:minmax(0,1fr)}
+html.big .wrap{max-width:none}
 /* touch screens (iPad): finger-sized controls, no double-tap zoom, no computer-keyboard hint */
 button,select,input,label,.cell,.bar{touch-action:manipulation}
 @media (pointer:coarse){
@@ -242,6 +247,10 @@ button,select,input,label,.cell,.bar{touch-action:manipulation}
             <input type="range" id="tempo" min="40" max="100" step="5">
             <output id="tempoVal"></output>
           </div>
+          <button class="iconbtn" id="bigBtn" type="button" aria-pressed="false" aria-label="放大練習畫面" title="放大練習畫面">
+            <svg class="i-big" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="i-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
         </div>
         <div class="stage" id="stage">
           <canvas id="cv" role="img" aria-label="落下的音符和鍵盤"></canvas>
@@ -453,8 +462,8 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}ca
 const store={get(k,d){return lsGet(PFX+k,d)},set(k,v){return lsSet(PFX+k,v)}};
 const dayStr=(d=new Date())=>d.toLocaleDateString('sv');
 const S={};
-const PREFS={echo:false,octFree:false,pianoOut:false,names:'solfege'};
-function mergePrefs(o){ if(!o||typeof o!=='object')return; for(const k of ['echo','octFree','pianoOut']) if(typeof o[k]==='boolean')PREFS[k]=o[k]; if(o.names==='solfege'||o.names==='letter')PREFS.names=o.names }
+const PREFS={echo:false,octFree:false,pianoOut:false,names:'solfege',big:false};
+function mergePrefs(o){ if(!o||typeof o!=='object')return; for(const k of ['echo','octFree','pianoOut','big']) if(typeof o[k]==='boolean')PREFS[k]=o[k]; if(o.names==='solfege'||o.names==='letter')PREFS.names=o.names }
 mergePrefs(lsGet('app_prefs',{}));
 let stats={};              // bar -> {n:notes judged, e:errors}
 let log=lsGet('exn_log',{});  // date -> seconds practiced (all songs)
@@ -505,6 +514,7 @@ const secOf=b=>SECTIONS.slice(1).find(x=>b>=x[1]&&b<=x[2])||SECTIONS[0];
 function calcPlanSec(){return S.from===FIRST&&S.to===LAST?(SECTIONS.find((x,i)=>i>0&&x[1]===SONG.def.from)||SECTIONS[1]||SECTIONS[0]):secOf(S.from)}
 function seg(id,key){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;let v=b.dataset.v;if(key==='level')v=+v;S[key]=v;changed()})}
 seg('lvlSeg','level');seg('handSeg','hand');seg('modeSeg','mode');
+$('bigBtn').onclick=()=>{PREFS.big=!PREFS.big;savePrefs();syncControls();scrollTo(0,0)};
 $('namesSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;PREFS.names=b.dataset.v;savePrefs();syncControls();needDraw=true});
 $('fromSel').onchange=e=>{const a=+e.target.value;setRange(a,Math.max(a,S.to))};
 $('toSel').onchange=e=>{const b=+e.target.value;setRange(Math.min(S.from,b),b)};
@@ -525,6 +535,8 @@ function syncControls(){
   for(const [id,key] of [['lvlSeg','level'],['handSeg','hand'],['modeSeg','mode']])
     for(const b of $(id).children) b.setAttribute('aria-pressed',String(b.dataset.v==String(S[key])));
   for(const b of $('namesSeg').children) b.setAttribute('aria-pressed',String(b.dataset.v===PREFS.names));
+  {const big=!!PREFS.big, was=document.documentElement.classList.contains('big'); document.documentElement.classList.toggle('big',big); $('bigBtn').setAttribute('aria-pressed',String(big)); $('bigBtn').title=big?'還原畫面':'放大練習畫面';
+   if(big!==was&&loaded)requestAnimationFrame(fitStage)}
   setText('legDo',PREFS.names==='letter'?'紫色 C4＝中央 C':'紫色 Do＝中央 Do');
   $('fromSel').value=S.from;$('toSel').value=S.to;$('tempo').value=S.tempo;
   {const v=S.from+'-'+S.to;$('secSel').value=SECTIONS.some(x=>x[1]+'-'+x[2]===v)?v:''}
@@ -701,7 +713,7 @@ function followKb(ev){ // computer keyboard: move the octave so the next note so
 }
 
 function noteOn(p,v,kb){
-  held.add(p); const now=performance.now(); lastInput=now; needDraw=true;
+  const p0=p; held.add(p); const now=performance.now(); lastInput=now; needDraw=true;
   if(kb) startVoice(p,v,false); else if(PREFS.echo) startVoice(p,v,true);
   if(kb&&!midiOn&&!keys[p]){let q=p; while(q<lo)q+=12; while(q>hi)q-=12; if(keys[q]){foldHeld.set(p,q);p=q}} // computer keys judge by note name: show it on the drawn keyboard
   if(!running){flash.set(p,{until:now+250,ok:null});return}
@@ -712,7 +724,7 @@ function noteOn(p,v,kb){
     const n=ev.notes.find(x=>!x.hit&&match(x.p,p,kb));
     if(n){
       const pcOnly=kb&&!midiOn; // the computer keyboard has one key per note name, so it covers both notes of an octave pair
-      for(const x of ev.notes) if(!x.hit&&(pcOnly?x.p%12===n.p%12:x.p===n.p)) x.hit=true;
+      for(const x of ev.notes) if(!x.hit&&(pcOnly?x.p%12===n.p%12:x.p===n.p)){x.hit=true;x.by=p0}
       flash.set(p,{until:now+250,ok:true});
     } else if(ev.notes.some(x=>x.hit&&match(x.p,p,kb))){ flash.set(p,{until:now+250,ok:true}) }      // re-striking a key of this chord
     else { const pe=events[evIdx-1];
@@ -734,7 +746,9 @@ function noteOn(p,v,kb){
     }
   }
 }
-function noteOff(p){held.delete(p); foldHeld.delete(p); stopVoice(p); needDraw=true}
+function noteOff(p){
+  if(running&&S.mode==='wait'){const ev=events[evIdx]; if(ev) for(const x of ev.notes) if(x.hit&&x.by===p){x.hit=false;needDraw=true}} // let go before the whole chord is down: press it again
+  held.delete(p); foldHeld.delete(p); stopVoice(p); needDraw=true}
 
 // ---------- transport
 let catchSp=0, running=false, pos=0, evIdx=0, lastT=0, loopErr=0, loopPresses=0, nextBeat=0, schedTo=0, idleLoops=0, listenLoops=0;
@@ -912,7 +926,7 @@ function layoutKeys(){ // one fixed keyboard per song (middle C stays put), at l
 function fitStage(){ // the stage fills the window below the header, so the keyboard and the result line are on screen
   const st=$('stage'), foot=document.querySelector('.stagefoot');
   const top=st.getBoundingClientRect().top+scrollY;
-  const h=Math.round(Math.max(innerWidth<=560?280:innerHeight<=640?205:innerHeight<760?250:300,Math.min(560,innerHeight-top-foot.offsetHeight-20)));
+  const h=Math.round(Math.max(innerWidth<=560?280:innerHeight<=640?205:innerHeight<760?250:300,Math.min(document.documentElement.classList.contains('big')?4000:560,innerHeight-top-foot.offsetHeight-20)));
   if(st.style.height!==h+'px'){st.style.height=h+'px'} resize();
 }
 function resize(){
