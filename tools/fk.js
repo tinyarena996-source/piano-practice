@@ -89,3 +89,10 @@ FK.run=async function(o){
   st.done=true;
 };
 })();
+/* ---- batch helpers ---- */
+(function(){
+const FK=window.FK; window.OUT=window.OUT||{};
+function CLUST(r){const sp=r.speed; const g={}; for(const e of r.edges){const key=e[1]+e[2]; (g[key]=g[key]||[]).push([e[0]/1000+e[3]/sp,e[4]]);} const out=[]; for(const key in g){const l=g[key].sort((a,b)=>a[0]-b[0]); let cl=[]; const flush=()=>{if(!cl.length)return; const ts=cl.map(x=>x[0]).sort((a,b)=>a-b); const med=ts[ts.length>>1]; let col=''; if(key.endsWith('b')){const cs=cl.map(x=>x[1].split(',').map(Number)); col=[0,1,2].map(i=>{const a=cs.map(c=>c[i]).sort((a,b)=>a-b);return a[a.length>>1];}).join(',');} out.push([Math.round(med*1000),parseInt(key),key.slice(-1),cl.length,col].join(' ')); cl=[];}; for(const x of l){ if(cl.length && x[0]-cl[cl.length-1][0]>=0.06) flush(); cl.push(x);} flush(); } return out.join(';');}
+FK.PACK=function(){const r=FK.res; const pal=[],pi={}; const N=r.notes.map(n=>{const k=n[4].map(c=>Math.round(c/24)).join(','); if(!(k in pi)){pi[k]=pal.length;pal.push(k);} return [Math.round(n[0]*1000),Math.round((n[1]-n[0])*1000),n[2],pi[k]].join(' ');}); const C=[]; let last=''; for(const c of r.cursor){const k=c[1]+','+c[2]; if(k!==last){C.push([Math.round(c[0]*1000),c[1],c[2]].join(' ')); last=k;}} return JSON.stringify({speed:r.speed,speeds:FK.state.speed,Yimp:r.Yimp,pal,pages:r.pages.map(p=>({t:+p.t.toFixed(3),bars:p.bars,lines:p.lines})),N:N.join(';'),C:C.join(';'),EC:CLUST(r)});};
+FK.BATCH=async function(list){ if(FK.busy) return 'busy'; FK.busy=true; FK.batch={list:list.map(x=>x[0]),i:0,done:false}; try{ for(const [name,t0,t1] of list){ if(FK.stopBatch)break; await FK.run({t0,t1}); OUT[name]=FK.state.err?('ERR '+FK.state.err):FK.PACK(); FK.batch.i++; } } finally { FK.busy=false; FK.batch.done=true; } };
+})();
