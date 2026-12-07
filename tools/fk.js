@@ -6,12 +6,9 @@ const KB = {y0:0.32, y1:0.775}, SH = {y1:345/1080};
 function seekTo(v,t){return new Promise(r=>{let done=false;const f=()=>{if(done)return;done=true;v.removeEventListener('seeked',f);r();};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(()=>{if(!done){done=true;v.removeEventListener('seeked',f);r();}},3000);});}
 // sheet analysis of one frame (full-res strip)
 function sheetInfo(d,W,H){
-  // green cursor
-  let best=0,bx=-1;
-  const col=new Uint16Array(W);
-  for(let x=0;x<W;x++){let n=0,dk=0;for(let y=30;y<H-5;y+=2){const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2]; if(g>140&&r<130&&b<160&&g-r>50)n++; else if(r+g+b<330)dk++;} col[x]=dk; if(n>best){best=n;bx=x;}}
-  if(best<15)bx=-1;
-  // signature: dark counts in 48 column blocks
+  let best=0,bx=-1; const col=new Uint16Array(W); const ys=Math.max(2,Math.round(H/80));
+  for(let x=0;x<W;x++){let n=0,dk=0;for(let y=Math.round(H*0.09);y<H-3;y+=ys){const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2]; if(g>140&&r<130&&b<160&&g-r>50)n++; else if(r+g+b<450)dk++;} col[x]=dk; if(n>best){best=n;bx=x;}}
+  if(best<8)bx=-1;
   const sig=[];const bw=W/48;for(let k=0;k<48;k++){let s=0;for(let x=Math.floor(k*bw);x<Math.floor((k+1)*bw);x++){if(bx>=0&&Math.abs(x-bx)<6)continue;s+=col[x];}sig.push(s);}
   return {cx:bx,sig};
 }
@@ -53,7 +50,7 @@ FK.run=async function(o){
     await seekTo(v,t); const tt=v.currentTime;
     kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h); const d=kg.getImageData(0,0,w,h).data;
     FNX.sampleFrame(cal,d,0,tmp); for(let k=0;k<K*3;k++)samples[F*K*3+k]=tmp[k]; times[F++]=tt;
-    if(F%3===1){ // sheet every 3rd frame (10/s)
+    if(F%2===1){ // sheet every 2nd frame (15/s)
       sg.drawImage(v,0,0,VW,SHH,0,0,VW,SHH); const sd=sg.getImageData(0,0,VW,SHH).data;
       const si=sheetInfo(sd,VW,SHH);
       let diff=1e9; if(lastSig){diff=0;let tot=0;for(let k=0;k<48;k++){diff+=Math.abs(si.sig[k]-lastSig[k]);tot+=si.sig[k];} diff/= (tot+1);}
