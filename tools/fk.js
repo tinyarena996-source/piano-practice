@@ -46,12 +46,12 @@ FK.run=async function(o){
   const kbTopF=Math.round(cal.kbTop/sc)+ky0, Yimp=kbTopF-8, GAP=Math.round(30*VH/720), WH=Math.round(50*VH/720), wy0=Yimp-GAP-WH;
   const ec=document.createElement('canvas');ec.width=VW;ec.height=WH;const eg=ec.getContext('2d',{willReadFrequently:true});
   const kx=cal.keys.map(k=>Math.round(k.x/sc));
-  // fall speed: shift between two frames 0.2 s apart (region above window)
-  const fc=document.createElement('canvas');fc.width=VW;fc.height=230;const fg=fc.getContext('2d',{willReadFrequently:true});
-  const prof=async t=>{await seekTo(v,t);fg.drawImage(v,0,Yimp-240,VW,230,0,0,VW,230);return fg.getImageData(0,0,VW,230).data;};
-  let speeds=[];
-  for(const tt of [0.3,0.5,0.7]){const T=o.t0+(o.t1-o.t0)*tt;const a=await prof(T),b=await prof(T+0.2);let best=null;for(let sh=0;sh<150;sh++){let e=0,n=0;for(let y=0;y+sh<230;y+=2)for(let x=0;x<VW;x+=3){const i=(y*VW+x)*4,j=((y+sh)*VW+x)*4;const df=a[i]+a[i+1]+a[i+2]-b[j]-b[j+1]-b[j+2];e+=df*df;n++;}e/=n;if(!best||e<best.e)best={sh,e};}speeds.push(best.sh/0.2);}
-  speeds.sort((a,b)=>a-b); let speed=o.speed||speeds[1]; if(speed<50)speed=225*VH/720; st.speed=speeds; st.Yimp=Yimp;
+  // fall speed: match falling-bar bottom edges between frames 0.2 s apart
+  const FH=230, fc=document.createElement('canvas');fc.width=VW;fc.height=FH;const fg=fc.getContext('2d',{willReadFrequently:true});
+  const edgesAt=async t=>{await seekTo(v,t);await new Promise(r=>setTimeout(r,150));fg.drawImage(v,0,Yimp-GAP-FH,VW,FH,0,0,VW,FH);const d=fg.getImageData(0,0,VW,FH).data;const E=[];for(let x=0;x<VW;x+=3){let prev=null;for(let y=FH-1;y>=0;y--){const i=(y*VW+x)*4;const L=d[i]+d[i+1]+d[i+2],sa=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);const q=L<240?0:(L>330||sa>60)?1:prev;if(q===null)continue;if(prev===0&&q===1)E.push(x*1000+y);prev=q;}}return E;};
+  const speeds=[];
+  for(const tt of [0.15,0.3,0.45,0.6,0.75,0.9]){const T=o.t0+(o.t1-o.t0)*tt;const a=await edgesAt(T),b=await edgesAt(T+0.2);const bx={};for(const e of b){(bx[Math.floor(e/1000)]=bx[Math.floor(e/1000)]||[]).push(e%1000);}const h=new Array(222).fill(0);for(const e of a){const l=bx[Math.floor(e/1000)];if(!l)continue;for(const y2 of l){const dy=y2-e%1000;if(dy>0&&dy<220)h[dy]++;}}let m=1;const w3=i=>h[i-1]+h[i]+h[i+1];for(let i=1;i<220;i++)if(w3(i)>w3(m))m=i;const w=w3(m);if(w>=8){const sub=((m-1)*h[m-1]+m*h[m]+(m+1)*h[m+1])/w;speeds.push(sub/0.2);}}
+  speeds.sort((a,b)=>a-b); let speed=o.speed||speeds[speeds.length>>1]; if(!(speed>50))speed=225*VH/720; st.speed=speeds; st.Yimp=Yimp;
   const edges=[];
   const K=cal.keys.length; const nF=Math.ceil((o.t1-o.t0)/step)+2;
   const samples=new Uint8Array(nF*K*3),times=new Float64Array(nF); let F=0; const tmp=new Float32Array(K*3);
