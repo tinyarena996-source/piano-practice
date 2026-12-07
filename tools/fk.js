@@ -17,18 +17,18 @@ function sheetInfo(d,W,H){
 }
 function staffAndBars(d,W,H){
   const rowDark=new Float32Array(H);
-  for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(d[i]+d[i+1]+d[i+2]<450)n++;}rowDark[y]=n/W;}
-  const lines=[];for(let y=1;y<H-1;y++)if(rowDark[y]>0.45&&rowDark[y]>=rowDark[y-1]&&rowDark[y]>=rowDark[y+1]&&(!lines.length||y-lines[lines.length-1]>2))lines.push(y);
-  if(lines.length<10)return {lines,bars:[]};
-  // take 10 lines: first 5 = treble, last 5 = bass (choose the best grouping: last 10)
-  const L=lines.slice(-10); const top=L[0], bot=L[9];
+  for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(d[i]+d[i+1]+d[i+2]<600)n++;}rowDark[y]=n/W;}
+  const lines=[];for(let y=1;y<H-1;y++)if(rowDark[y]>0.3&&rowDark[y]>=rowDark[y-1]&&rowDark[y]>=rowDark[y+1]&&(!lines.length||y-lines[lines.length-1]>2))lines.push(y);
+  // groups of 5 near-equally spaced lines
+  const groups=[];
+  for(let i=0;i+4<lines.length;i++){const sp=lines[i+1]-lines[i]; if(sp<6||sp>20)continue; let ok=true; for(let k=1;k<4;k++){if(Math.abs(lines[i+k+1]-lines[i+k]-sp)>2)ok=false;} if(ok){groups.push(lines.slice(i,i+5));i+=4;}}
+  if(groups.length<2)return {lines,groups,bars:[]};
+  const top=groups[0][0], bot=groups[1][4];
   const bars=[];
-  for(let x=0;x<W;x++){let n=0,tot=0;for(let y=top;y<=bot;y++){tot++;const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2];if(r+g+b<400&&!(g-r>50))n++;}
-    // also require mostly dark within each staff
-    if(n/tot>0.93)bars.push(x);}
-  // merge adjacent columns
-  const m=[];for(const x of bars){if(m.length&&x-m[m.length-1][1]<=12)m[m.length-1][1]=x;else m.push([x,x]);}
-  return {lines:L,bars:m};
+  for(let x=0;x<W;x++){let n=0,tot=0;for(let y=top;y<=bot;y++){tot++;const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2];if(r+g+b<600&&!(g-r>40))n++;}
+    if(n/tot>0.95)bars.push(x);}
+  const m=[];for(const x of bars){if(m.length&&x-m[m.length-1][1]<=3)m[m.length-1][1]=x;else m.push([x,x]);}
+  return {lines:[top,groups[0][4],groups[1][0],bot],bars:m};
 }
 FK.sheetNow=function(){const v=document.querySelector('video');const W=v.videoWidth,H=Math.round(v.videoHeight*SH.y1);const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.drawImage(v,0,0,W,H,0,0,W,H);const d=g.getImageData(0,0,W,H).data;return Object.assign(sheetInfo(d,W,H),staffAndBars(d,W,H));};
 FK.run=async function(o){
