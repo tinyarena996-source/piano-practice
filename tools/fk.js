@@ -1,0 +1,72 @@
+/* Scanner for the Fujii Kaze medley video: keys (falling-notes keyboard) + sheet cursor + sheet pages.
+ * Needs window.FNX (core.js). Usage: FK.run({t0,t1}) -> stores result in window.FK.res ; poll FK.state */
+(function(){
+const FK = window.FK = {state:{}, res:null};
+const KB = {y0:0.32, y1:0.775}, SH = {y1:345/1080};
+function seekTo(v,t){return new Promise(r=>{let done=false;const f=()=>{if(done)return;done=true;v.removeEventListener('seeked',f);r();};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(()=>{if(!done){done=true;v.removeEventListener('seeked',f);r();}},3000);});}
+// sheet analysis of one frame (full-res strip)
+function sheetInfo(d,W,H){
+  // green cursor
+  let best=0,bx=-1;
+  const col=new Uint16Array(W);
+  for(let x=0;x<W;x++){let n=0,dk=0;for(let y=30;y<H-5;y+=2){const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2]; if(g>140&&r<130&&b<160&&g-r>50)n++; else if(r+g+b<330)dk++;} col[x]=dk; if(n>best){best=n;bx=x;}}
+  if(best<15)bx=-1;
+  // signature: dark counts in 48 column blocks
+  const sig=[];const bw=W/48;for(let k=0;k<48;k++){let s=0;for(let x=Math.floor(k*bw);x<Math.floor((k+1)*bw);x++){if(bx>=0&&Math.abs(x-bx)<6)continue;s+=col[x];}sig.push(s);}
+  return {cx:bx,sig};
+}
+function staffAndBars(d,W,H){
+  const rowDark=new Float32Array(H);
+  for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(d[i]+d[i+1]+d[i+2]<450)n++;}rowDark[y]=n/W;}
+  const lines=[];for(let y=1;y<H-1;y++)if(rowDark[y]>0.45&&rowDark[y]>=rowDark[y-1]&&rowDark[y]>=rowDark[y+1]&&(!lines.length||y-lines[lines.length-1]>2))lines.push(y);
+  if(lines.length<10)return {lines,bars:[]};
+  // take 10 lines: first 5 = treble, last 5 = bass (choose the best grouping: last 10)
+  const L=lines.slice(-10); const top=L[0], bot=L[9];
+  const bars=[];
+  for(let x=0;x<W;x++){let n=0,tot=0;for(let y=top;y<=bot;y++){tot++;const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2];if(r+g+b<400&&!(g-r>50))n++;}
+    // also require mostly dark within each staff
+    if(n/tot>0.93)bars.push(x);}
+  // merge adjacent columns
+  const m=[];for(const x of bars){if(m.length&&x-m[m.length-1][1]<=12)m[m.length-1][1]=x;else m.push([x,x]);}
+  return {lines:L,bars:m};
+}
+FK.sheetNow=function(){const v=document.querySelector('video');const W=v.videoWidth,H=Math.round(v.videoHeight*SH.y1);const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.drawImage(v,0,0,W,H,0,0,W,H);const d=g.getImageData(0,0,W,H).data;return Object.assign(sheetInfo(d,W,H),staffAndBars(d,W,H));};
+FK.run=async function(o){
+  const v=document.querySelector('video'); v.pause(); v.muted=true;
+  const st=FK.state={phase:'cal',t:o.t0,done:false,err:null}; FK.res=null;
+  try{
+  const step=o.step||1/30;
+  await seekTo(v,o.t0+0.5);
+  const VW=v.videoWidth,VH=v.videoHeight;
+  const ky0=Math.round(VH*KB.y0),ky1=Math.round(VH*KB.y1);
+  const sc=Math.min(1,960/VW), w=Math.round(VW*sc), h=Math.round((ky1-ky0)*sc);
+  const kc=document.createElement('canvas');kc.width=w;kc.height=h;const kg=kc.getContext('2d',{willReadFrequently:true});
+  const SHH=Math.round(VH*SH.y1); const sc2=document.createElement('canvas');sc2.width=VW;sc2.height=SHH;const sg=sc2.getContext('2d',{willReadFrequently:true});
+  const frames=[];for(let i=0;i<9;i++){await seekTo(v,o.t0+(o.t1-o.t0)*(0.08+0.84*i/8));kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h);frames.push(kg.getImageData(0,0,w,h).data);}
+  const cal=FNX.calibrate(frames,w,h,o);
+  st.cal={N:cal.N,low:cal.low,high:cal.high,keys:cal.keys.length,kbTop:cal.kbTop,kbBot:cal.kbBot};
+  const K=cal.keys.length; const nF=Math.ceil((o.t1-o.t0)/step)+2;
+  const samples=new Uint8Array(nF*K*3),times=new Float64Array(nF); let F=0; const tmp=new Float32Array(K*3);
+  const cursor=[]; const pages=[]; let lastSig=null;
+  st.phase='scan';
+  for(let t=o.t0;t<o.t1;t+=step){
+    await seekTo(v,t); const tt=v.currentTime;
+    kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h); const d=kg.getImageData(0,0,w,h).data;
+    FNX.sampleFrame(cal,d,0,tmp); for(let k=0;k<K*3;k++)samples[F*K*3+k]=tmp[k]; times[F++]=tt;
+    if(F%3===1){ // sheet every 3rd frame (10/s)
+      sg.drawImage(v,0,0,VW,SHH,0,0,VW,SHH); const sd=sg.getImageData(0,0,VW,SHH).data;
+      const si=sheetInfo(sd,VW,SHH);
+      let diff=1e9; if(lastSig){diff=0;let tot=0;for(let k=0;k<48;k++){diff+=Math.abs(si.sig[k]-lastSig[k]);tot+=si.sig[k];} diff/= (tot+1);}
+      if(diff>0.15){const sb=staffAndBars(sd,VW,SHH);pages.push({t:tt,bars:sb.bars,lines:sb.lines,diff:+diff.toFixed(3)});lastSig=si.sig;}
+      cursor.push([+tt.toFixed(3),pages.length-1,si.cx]);
+    }
+    st.t=tt;
+    if(FK.stop)break;
+  }
+  const notes=FNX.extractNotes(cal,samples.subarray(0,F*K*3),times.subarray(0,F),{handMode:o.handMode||'color',threshold:o.threshold||55,minFrames:2});
+  FK.res={cal:st.cal,notes:notes.map(n=>[+n.start.toFixed(3),+n.end.toFixed(3),n.pitch,n.hand,n.color.map(Math.round)]),cursor,pages,frames:F};
+  st.phase='done';
+  }catch(e){st.err=String(e&&e.stack||e);}
+  st.done=true;
+};
+})();
