@@ -39,7 +39,7 @@ FK.run=async function(o){
   const sc=Math.min(1,960/VW), w=Math.round(VW*sc), h=Math.round((ky1-ky0)*sc);
   const kc=document.createElement('canvas');kc.width=w;kc.height=h;const kg=kc.getContext('2d',{willReadFrequently:true});
   const SHH=Math.round(VH*SH.y1); const sc2=document.createElement('canvas');sc2.width=VW;sc2.height=SHH;const sg=sc2.getContext('2d',{willReadFrequently:true});
-  const frames=[];for(let i=0;i<9;i++){await seekTo(v,o.t0+(o.t1-o.t0)*(0.08+0.84*i/8));kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h);frames.push(kg.getImageData(0,0,w,h).data);}
+  const calT=o.calT||[...Array(9).keys()].map(i=>o.t0+(o.t1-o.t0)*(0.08+0.84*i/8));const frames=[];for(let i=0;i<calT.length;i++){await seekTo(v,calT[i]);kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h);frames.push(kg.getImageData(0,0,w,h).data);}
   const cal=FNX.calibrate(frames,w,h,o);
   st.cal={N:cal.N,low:cal.low,high:cal.high,keys:cal.keys.length,kbTop:cal.kbTop,kbBot:cal.kbBot};
   // falling-bar edge window (full-res coords)
@@ -83,6 +83,7 @@ FK.run=async function(o){
     if(FK.stop)break;
   }
   const notes=FNX.extractNotes(cal,samples.subarray(0,F*K*3),times.subarray(0,F),{handMode:o.handMode||'color',threshold:o.threshold||55,minFrames:2});
+  if(o.wantYimp&&Math.abs(Yimp-o.wantYimp)>4)st.warn='Yimp '+Yimp;
   FK.res={speed,Yimp,edges,cal:st.cal,notes:notes.map(n=>[+n.start.toFixed(3),+n.end.toFixed(3),n.pitch,n.hand,n.color.map(Math.round)]),cursor,pages,frames:F};
   st.phase='done';
   }catch(e){st.err=String(e&&e.stack||e);}
@@ -94,5 +95,5 @@ FK.run=async function(o){
 const FK=window.FK; window.OUT=window.OUT||{};
 function CLUST(r){const sp=r.speed; const g={}; for(const e of r.edges){const key=e[1]+e[2]; (g[key]=g[key]||[]).push([e[0]/1000+e[3]/sp,e[4]]);} const out=[]; for(const key in g){const l=g[key].sort((a,b)=>a[0]-b[0]); let cl=[]; const flush=()=>{if(!cl.length)return; const ts=cl.map(x=>x[0]).sort((a,b)=>a-b); const med=ts[ts.length>>1]; let col=''; if(key.endsWith('b')){const cs=cl.map(x=>x[1].split(',').map(Number)); col=[0,1,2].map(i=>{const a=cs.map(c=>c[i]).sort((a,b)=>a-b);return a[a.length>>1];}).join(',');} out.push([Math.round(med*1000),parseInt(key),key.slice(-1),cl.length,col].join(' ')); cl=[];}; for(const x of l){ if(cl.length && x[0]-cl[cl.length-1][0]>=0.06) flush(); cl.push(x);} flush(); } return out.join(';');}
 FK.PACK=function(){const r=FK.res; const pal=[],pi={}; const N=r.notes.map(n=>{const k=n[4].map(c=>Math.round(c/24)).join(','); if(!(k in pi)){pi[k]=pal.length;pal.push(k);} return [Math.round(n[0]*1000),Math.round((n[1]-n[0])*1000),n[2],pi[k]].join(' ');}); const C=[]; let last=''; for(const c of r.cursor){const k=c[1]+','+c[2]; if(k!==last){C.push([Math.round(c[0]*1000),c[1],c[2]].join(' ')); last=k;}} return JSON.stringify({speed:r.speed,speeds:FK.state.speed,Yimp:r.Yimp,pal,pages:r.pages.map(p=>({t:+p.t.toFixed(3),bars:p.bars,lines:p.lines})),N:N.join(';'),C:C.join(';'),EC:CLUST(r)});};
-FK.BATCH=async function(list){ if(FK.busy) return 'busy'; FK.busy=true; FK.batch={list:list.map(x=>x[0]),i:0,done:false}; try{ for(const [name,t0,t1] of list){ if(FK.stopBatch)break; await FK.run({t0,t1}); OUT[name]=FK.state.err?('ERR '+FK.state.err):FK.PACK(); FK.batch.i++; } } finally { FK.busy=false; FK.batch.done=true; } };
+FK.BATCH=async function(list){ if(FK.busy) return 'busy'; FK.busy=true; FK.batch={list:list.map(x=>x[0]),i:0,done:false}; try{ for(const [name,t0,t1] of list){ if(FK.stopBatch)break; await FK.run({t0,t1,calT:[20,40,60,80,100,120,140,160,180],wantYimp:474}); OUT[name]=FK.state.err?('ERR '+FK.state.err):FK.PACK(); FK.batch.i++; } } finally { FK.busy=false; FK.batch.done=true; } };
 })();
