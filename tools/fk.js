@@ -42,6 +42,17 @@ FK.run=async function(o){
   const frames=[];for(let i=0;i<9;i++){await seekTo(v,o.t0+(o.t1-o.t0)*(0.08+0.84*i/8));kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h);frames.push(kg.getImageData(0,0,w,h).data);}
   const cal=FNX.calibrate(frames,w,h,o);
   st.cal={N:cal.N,low:cal.low,high:cal.high,keys:cal.keys.length,kbTop:cal.kbTop,kbBot:cal.kbBot};
+  // falling-bar edge window (full-res coords)
+  const kbTopF=Math.round(cal.kbTop/sc)+ky0, Yimp=kbTopF-8, WH=40, wy0=Yimp-WH;
+  const ec=document.createElement('canvas');ec.width=VW;ec.height=WH;const eg=ec.getContext('2d',{willReadFrequently:true});
+  const kx=cal.keys.map(k=>Math.round(k.x/sc));
+  // fall speed: shift between two frames 0.2 s apart (region above window)
+  const fc=document.createElement('canvas');fc.width=VW;fc.height=230;const fg=fc.getContext('2d',{willReadFrequently:true});
+  const prof=async t=>{await seekTo(v,t);fg.drawImage(v,0,Yimp-240,VW,230,0,0,VW,230);return fg.getImageData(0,0,VW,230).data;};
+  let speeds=[];
+  for(const tt of [0.3,0.5,0.7]){const T=o.t0+(o.t1-o.t0)*tt;const a=await prof(T),b=await prof(T+0.2);let best=null;for(let sh=0;sh<150;sh++){let e=0,n=0;for(let y=0;y+sh<230;y+=2)for(let x=0;x<VW;x+=3){const i=(y*VW+x)*4,j=((y+sh)*VW+x)*4;const df=a[i]+a[i+1]+a[i+2]-b[j]-b[j+1]-b[j+2];e+=df*df;n++;}e/=n;if(!best||e<best.e)best={sh,e};}speeds.push(best.sh/0.2);}
+  speeds.sort((a,b)=>a-b); const speed=speeds[1]; st.speed=speeds; st.Yimp=Yimp;
+  const edges=[];
   const K=cal.keys.length; const nF=Math.ceil((o.t1-o.t0)/step)+2;
   const samples=new Uint8Array(nF*K*3),times=new Float64Array(nF); let F=0; const tmp=new Float32Array(K*3);
   const cursor=[]; const pages=[]; let lastSig=null;
@@ -50,6 +61,16 @@ FK.run=async function(o){
     await seekTo(v,t); const tt=v.currentTime;
     kg.drawImage(v,0,ky0,VW,ky1-ky0,0,0,w,h); const d=kg.getImageData(0,0,w,h).data;
     FNX.sampleFrame(cal,d,0,tmp); for(let k=0;k<K*3;k++)samples[F*K*3+k]=tmp[k]; times[F++]=tt;
+    eg.drawImage(v,0,wy0,VW,WH,0,0,VW,WH); const ed=eg.getImageData(0,0,VW,WH).data;
+    for(let k=0;k<K;k++){const x=kx[k]; let prev=null;
+      for(let y=WH-1;y>=0;y--){const i=(y*VW+x)*4;const r=ed[i],g=ed[i+1],b=ed[i+2];const L=r+g+b, sat=Math.max(r,g,b)-Math.min(r,g,b);
+        const st2= L<240?0:(L>330||sat>60)?1:prev; if(st2===null)continue;
+        if(prev!==null&&st2!==prev){ // y is the first row of new state going upward
+          // bottom edge: dark below (prev=0), colour above (st2=1) ; top edge: colour below, dark above
+          edges.push([Math.round(tt*1000),cal.keys[k].pitch,st2?'b':'t',WH-y, st2?((r>>4)+','+(g>>4)+','+(b>>4)):'']);
+        }
+        prev=st2;}
+    }
     if(F%2===1){ // sheet every 2nd frame (15/s)
       sg.drawImage(v,0,0,VW,SHH,0,0,VW,SHH); const sd=sg.getImageData(0,0,VW,SHH).data;
       const si=sheetInfo(sd,VW,SHH);
@@ -61,7 +82,7 @@ FK.run=async function(o){
     if(FK.stop)break;
   }
   const notes=FNX.extractNotes(cal,samples.subarray(0,F*K*3),times.subarray(0,F),{handMode:o.handMode||'color',threshold:o.threshold||55,minFrames:2});
-  FK.res={cal:st.cal,notes:notes.map(n=>[+n.start.toFixed(3),+n.end.toFixed(3),n.pitch,n.hand,n.color.map(Math.round)]),cursor,pages,frames:F};
+  FK.res={speed,Yimp,edges,cal:st.cal,notes:notes.map(n=>[+n.start.toFixed(3),+n.end.toFixed(3),n.pitch,n.hand,n.color.map(Math.round)]),cursor,pages,frames:F};
   st.phase='done';
   }catch(e){st.err=String(e&&e.stack||e);}
   st.done=true;
