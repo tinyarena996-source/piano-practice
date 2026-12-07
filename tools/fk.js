@@ -43,7 +43,7 @@ FK.run=async function(o){
   const cal=FNX.calibrate(frames,w,h,o);
   st.cal={N:cal.N,low:cal.low,high:cal.high,keys:cal.keys.length,kbTop:cal.kbTop,kbBot:cal.kbBot};
   // falling-bar edge window (full-res coords)
-  const kbTopF=Math.round(cal.kbTop/sc)+ky0, Yimp=kbTopF-8, WH=40, wy0=Yimp-WH;
+  const kbTopF=Math.round(cal.kbTop/sc)+ky0, Yimp=kbTopF-8, GAP=Math.round(30*VH/720), WH=Math.round(50*VH/720), wy0=Yimp-GAP-WH;
   const ec=document.createElement('canvas');ec.width=VW;ec.height=WH;const eg=ec.getContext('2d',{willReadFrequently:true});
   const kx=cal.keys.map(k=>Math.round(k.x/sc));
   // fall speed: shift between two frames 0.2 s apart (region above window)
@@ -67,7 +67,7 @@ FK.run=async function(o){
         const st2= L<240?0:(L>330||sat>60)?1:prev; if(st2===null)continue;
         if(prev!==null&&st2!==prev){ // y is the first row of new state going upward
           // bottom edge: dark below (prev=0), colour above (st2=1) ; top edge: colour below, dark above
-          edges.push([Math.round(tt*1000),cal.keys[k].pitch,st2?'b':'t',WH-y, st2?((r>>4)+','+(g>>4)+','+(b>>4)):'']);
+          edges.push([Math.round(tt*1000),cal.keys[k].pitch,st2?'b':'t',WH-y+GAP, st2?((r>>4)+','+(g>>4)+','+(b>>4)):'']);
         }
         prev=st2;}
     }
