@@ -7,7 +7,7 @@ function seekTo(v,t){return new Promise(r=>{let done=false;const f=()=>{if(done)
 // sheet analysis of one frame (full-res strip)
 function sheetInfo(d,W,H){
   let best=0,bx=-1; const col=new Uint16Array(W); const ys=Math.max(2,Math.round(H/80));
-  for(let x=0;x<W;x++){let n=0,dk=0;for(let y=Math.round(H*0.09);y<H-3;y+=ys){const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2]; if(g>140&&r<130&&b<160&&g-r>50)n++; else if(r+g+b<450)dk++;} col[x]=dk; if(n>best){best=n;bx=x;}}
+  for(let x=0;x<W;x++){let n=0,dk=0;for(let y=Math.round(H*0.09);y<H-3;y+=ys){const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2]; const mx=Math.max(r,g,b),mn=Math.min(r,g,b); if(mx-mn>70&&mx>120)n++; else if(r+g+b<450)dk++;} col[x]=dk; if(n>best){best=n;bx=x;}}
   if(best<8)bx=-1;
   const sig=[];const bw=W/48;for(let k=0;k<48;k++){let s=0;for(let x=Math.floor(k*bw);x<Math.floor((k+1)*bw);x++){if(bx>=0&&Math.abs(x-bx)<6)continue;s+=col[x];}sig.push(s);}
   return {cx:bx,sig};
@@ -22,7 +22,7 @@ function staffAndBars(d,W,H){
   if(groups.length<2)return {lines,groups,bars:[]};
   const top=groups[0][0], bot=groups[1][4];
   const bars=[];
-  for(let x=0;x<W;x++){let n=0,tot=0;for(let y=top;y<=bot;y++){tot++;const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2];if(r+g+b<600&&!(g-r>40))n++;}
+  for(let x=0;x<W;x++){let n=0,tot=0;for(let y=top;y<=bot;y++){tot++;const i=(y*W+x)*4;const r=d[i],g=d[i+1],b=d[i+2];if(r+g+b<600&&Math.max(r,g,b)-Math.min(r,g,b)<60)n++;}
     if(n/tot>0.95)bars.push(x);}
   const m=[];for(const x of bars){if(m.length&&x-m[m.length-1][1]<=3)m[m.length-1][1]=x;else m.push([x,x]);}
   return {lines:[top,groups[0][4],groups[1][0],bot],bars:m};
