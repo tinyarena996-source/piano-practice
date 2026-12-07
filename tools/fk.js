@@ -51,7 +51,7 @@ FK.run=async function(o){
   const prof=async t=>{await seekTo(v,t);fg.drawImage(v,0,Yimp-240,VW,230,0,0,VW,230);return fg.getImageData(0,0,VW,230).data;};
   let speeds=[];
   for(const tt of [0.3,0.5,0.7]){const T=o.t0+(o.t1-o.t0)*tt;const a=await prof(T),b=await prof(T+0.2);let best=null;for(let sh=0;sh<150;sh++){let e=0,n=0;for(let y=0;y+sh<230;y+=2)for(let x=0;x<VW;x+=3){const i=(y*VW+x)*4,j=((y+sh)*VW+x)*4;const df=a[i]+a[i+1]+a[i+2]-b[j]-b[j+1]-b[j+2];e+=df*df;n++;}e/=n;if(!best||e<best.e)best={sh,e};}speeds.push(best.sh/0.2);}
-  speeds.sort((a,b)=>a-b); const speed=speeds[1]; st.speed=speeds; st.Yimp=Yimp;
+  speeds.sort((a,b)=>a-b); let speed=o.speed||speeds[1]; if(speed<50)speed=225*VH/720; st.speed=speeds; st.Yimp=Yimp;
   const edges=[];
   const K=cal.keys.length; const nF=Math.ceil((o.t1-o.t0)/step)+2;
   const samples=new Uint8Array(nF*K*3),times=new Float64Array(nF); let F=0; const tmp=new Float32Array(K*3);
