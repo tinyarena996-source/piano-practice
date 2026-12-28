@@ -1,0 +1,5 @@
+{
+  "name": "roll", "private": true, "type": "module",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

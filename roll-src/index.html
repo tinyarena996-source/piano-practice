@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#12261f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>琴捲</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="round.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 密碼 -->
+<main id="lock" class="lock" hidden>
+  <form id="lockForm" class="lock-card">
+    <h1>琴捲</h1>
+    <p>曲子鎖起來了，只給自己練習用。密碼跟舊的練琴網頁一樣，這台裝置輸入一次就會記住。</p>
+    <label for="pw">密碼</label>
+    <input id="pw" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button class="solid" type="submit">打開曲庫</button>
+    <p id="lockMsg" class="lock-msg" role="alert"></p>
+  </form>
+</main>
+
+<!-- 曲庫 -->
+<div id="library" class="library" hidden>
+  <header class="case">
+    <h1 class="mark">琴捲</h1>
+    <button class="chip" data-act="midi"><i class="lamp"></i><span class="midi-text">連接鋼琴</span></button>
+    <button class="chip" data-act="records">練習紀錄</button>
+  </header>
+  <main class="shelf">
+    <section id="resume" class="resume" aria-label="接著練"></section>
+    <div class="tools">
+      <input id="find" type="search" placeholder="找歌名或作者" aria-label="找歌名或作者" autocomplete="off">
+      <div class="seg on-paper" id="groupSeg" role="radiogroup" aria-label="分類"></div>
+      <label class="pick">排列 <select id="sort">
+        <option value="shelf">原本順序</option><option value="easy">由易到難</option><option value="recent">最近練過</option>
+      </select></label>
+    </div>
+    <ul id="songs" class="songs"></ul>
+    <p id="noSongs" class="none" hidden>找不到這首歌。換個字試試，或把分類改回「全部」。</p>
+    <footer class="credits">鋼琴音色：Salamander Grand Piano（Alexander Holm，CC BY 3.0）。入門練習曲樂譜：Richard Pascoe 打譜，IMSLP，CC BY 4.0。</footer>
+  </main>
+</div>
+
+<!-- 練習台 -->
+<div id="desk" class="desk" hidden>
+  <header class="case top">
+    <button class="chip" data-act="back" aria-label="回曲庫"><svg viewBox="0 0 20 20"><path d="M12.5 4 6.5 10l6 6"/></svg>曲庫</button>
+    <div class="now"><h2 id="title"></h2><p id="artist"></p></div>
+    <button class="chip" id="sheetBtn" data-act="sheet" aria-pressed="false" hidden>看譜</button>
+    <button class="chip" data-act="midi"><i class="lamp"></i><span class="midi-text">連接鋼琴</span></button>
+    <button class="chip" data-act="settings">設定</button>
+  </header>
+  <div class="strip" id="strip" tabindex="0" role="slider" aria-label="整首歌：點一下跳到那一小節，拖曳可以選一段反覆練" aria-valuemin="1">
+    <canvas id="stripBase"></canvas><canvas id="stripTop"></canvas>
+  </div>
+  <div class="sheet" id="sheet" hidden></div>
+  <section class="stage" id="stage">
+    <canvas id="roll"></canvas>
+    <p class="hint" id="hint"></p>
+    <div class="count" id="count" aria-hidden="true"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="stage-btns">
+      <button class="float" id="focusPlay" data-act="play" aria-label="播放或暫停"></button>
+      <button class="float" id="focusBtn" data-act="focus"><svg viewBox="0 0 20 20" class="i-big"><path d="M8 3H3v5M12 3h5v5M8 17H3v-5M12 17h5v-5"/></svg><svg viewBox="0 0 20 20" class="i-small"><path d="M3 8h5V3M17 8h-5V3M3 12h5v5M17 12h-5v5"/></svg><span>放大</span></button>
+    </div>
+    <div class="result" id="result" role="dialog" aria-label="這一遍的結果" hidden></div>
+  </section>
+  <canvas id="keys" class="keys" aria-label="螢幕鍵盤"></canvas>
+  <footer class="case levers" id="levers">
+    <button class="play" id="play" data-act="play"></button>
+    <div class="lever"><span class="cap">怎麼練</span>
+      <div class="seg" id="modeSeg" role="radiogroup" aria-label="怎麼練"></div></div>
+    <div class="lever"><span class="cap">難度：彈多少音</span>
+      <div class="seg stack" id="levelSeg" role="radiogroup" aria-label="難度"></div></div>
+    <div class="lever"><span class="cap">哪隻手</span>
+      <div class="seg" id="handSeg" role="radiogroup" aria-label="哪隻手"></div></div>
+    <div class="lever"><span class="cap">速度</span>
+      <div class="speed"><button data-act="slower" aria-label="慢一點">−</button><button id="speedBtn" data-act="speed" aria-haspopup="dialog"></button><button data-act="faster" aria-label="快一點">＋</button></div></div>
+    <div class="lever"><span class="cap">反覆練一段</span>
+      <button class="wide" id="loopBtn" data-act="loop" aria-haspopup="dialog"></button></div>
+  </footer>
+</div>
+
+<div id="pop" class="pop" role="dialog" hidden></div>
+
+<dialog id="sheetDialog" class="drawer"><div class="drawer-in"></div></dialog>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<noscript>這個練琴程式需要開啟 JavaScript。</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
