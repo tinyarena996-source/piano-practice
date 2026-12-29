@@ -4,7 +4,7 @@ import { HIT, MISS, SKIP } from './judge.js';
 
 export const INK = {
   paper: '#cfe1cb', lane: '#c0d5bd', rule: '#a3bfa3', bar: '#5f8069', ink: '#10231d', soft: '#3f5c50',
-  R: '#1e49c9', Rb: '#16358f', L: '#f2a20c', Lb: '#c47c00', felt: '#be1e2d', ivory: '#f6f7ef', shade: '#cdd3c4', lacquer: '#12261f',
+  R: '#1e49c9', Rb: '#16358f', L: '#f2a20c', Lb: '#c47c00', felt: '#be1e2d', ivory: '#f6f7ef', shade: '#cdd3c4', lacquer: '#12261f', lamp: '#fff3a6', lampEdge: '#8a7a1c', slip: '#f4b4ac',
 };
 const FONT = '"Roll Round", "PingFang TC", "Microsoft JhengHei", sans-serif';
 const font = (px, w = 600) => `${w} ${px}px ${FONT}`;
@@ -27,6 +27,7 @@ export class Stage {
     this.fx = [];           // short-lived marks above the felt line
     this.wrongAt = new Map();
     this.pressed = new Map(); // pitch -> source
+    this.glow = new Map();    // pitch -> when it was last down, so a quick tap still shows
     this.letters = new Map(); // pitch -> computer key hint
     this.pointers = new Map();
     const at = e => { const r = keys.getBoundingClientRect(); return this.hitKey(e.clientX - r.left, e.clientY - r.top); };
@@ -94,8 +95,12 @@ export class Stage {
 
     g.fillStyle = INK.lane;
     for (const k of this.key.values()) if (k.black) g.fillRect(k.x, 0, k.w, h);
-    g.fillStyle = INK.rule;
-    for (const [p, k] of this.key) if (p % 12 === 0 || p % 12 === 5) g.fillRect(Math.round(k.x), 0, 1, h);
+    this.drawLitLanes(g, h);
+    // A heavy line at every Do marks where one group of seven white keys ends and the next begins.
+    for (const [p, k] of this.key) {
+      if (p % 12 === 0) { g.fillStyle = INK.bar; g.fillRect(Math.round(k.x) - 1.5, 0, 3, h); }
+      else if (p % 12 === 5) { g.fillStyle = INK.rule; g.fillRect(Math.round(k.x), 0, 1, h); }
+    }
 
     // Beats and bars, numbered down the margin the way a printed roll is.
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -178,6 +183,41 @@ export class Stage {
     if (due) { g.fillStyle = INK.ink; g.globalAlpha = 0.9; g.fillRect(gutter, h - 2, right - gutter, 2); g.globalAlpha = 1; }
   }
 
+  /** The whole track above a pressed key lights up; red for a moment when it was the wrong key. */
+  drawLitLanes(g, h) {
+    const now = performance.now();
+    for (const p of this.pressed.keys()) this.glow.set(p, now);
+    for (const [p, t] of this.glow) {
+      const k = this.key.get(p), left = 1 - (now - t) / 220;
+      if (left <= 0 || !k) { this.glow.delete(p); continue; }
+      const bad = now - (this.wrongAt.get(p) ?? -1e9) < 420;
+      g.globalAlpha = left;
+      g.fillStyle = bad ? INK.slip : INK.lamp; g.fillRect(k.x, 0, k.w, h);
+      g.fillStyle = bad ? INK.felt : INK.lampEdge; g.fillRect(k.x, 0, 2, h); g.fillRect(k.x + k.w - 2, 0, 2, h);
+      g.globalAlpha = 1;
+    }
+  }
+
+  /** The keys to press next, so the eye knows which way to move while the current ones are still down. */
+  nextKeys() {
+    const { player } = this, out = new Map(), pos = this.pos;
+    if (player.set.mode === 'listen') return out;
+    const j = player.judge;
+    if (player.running && player.set.mode === 'wait') {
+      const g = player.waiting ? player.judge.groups[j.idx + 1] : j.current;
+      if (g) for (const n of g.notes) out.set(n.p, n);
+      return out;
+    }
+    let first = null;
+    for (const n of player.mine) {
+      if (n.s < pos + (player.running ? 0.01 : -0.01) || j?.state.get(n) === HIT) continue;
+      if (first == null) first = n.s;
+      if (n.s - first > 0.02) break;
+      out.set(n.p, n);
+    }
+    return out;
+  }
+
   noteText(g, n, x, y1, nw, len, st, black) {
     const cx = x + nw / 2, dark = st === HIT || st === MISS || (n.h === 'L' && !black);
     let y = y1 - 5;
@@ -208,12 +248,12 @@ export class Stage {
         if (n.s + Math.max(1, n.d) - 0.4 > pos && n.s >= player.passStart - 0.01) sound.set(n.p, n);
       }
     }
-    const top = 7, bh = (h - top) * 0.62;
+    const next = this.nextKeys(), top = 7, bh = (h - top) * 0.62;
     const paint = (p, k, kh) => {
       const t = target.get(p) || sound.get(p), down = this.pressed.has(p), bad = now - (this.wrongAt.get(p) ?? -1e9) < 420;
       let c = k.black ? INK.ink : INK.ivory;
-      if (t) c = k.black ? INK[t.h + 'b'] : INK[t.h];
-      else if (down) c = k.black ? '#5b7468' : INK.shade;
+      if (down) c = INK.lamp;
+      else if (t) c = k.black ? INK[t.h + 'b'] : INK[t.h];
       if (bad) c = INK.felt;
       g.fillStyle = INK.lacquer;
       g.beginPath(); g.roundRect(k.x, top, k.w, kh, [0, 0, 5, 5]); g.fill();
@@ -221,12 +261,17 @@ export class Stage {
       const inset = k.black ? 1.5 : 0.75;
       g.beginPath(); g.roundRect(k.x + inset, top, k.w - inset * 2, kh - (down ? 1 : k.black ? 4 : 5), [0, 0, 4, 4]); g.fill();
       if (!k.black && !down) { g.fillStyle = t || bad ? 'rgba(16,35,29,.35)' : INK.shade; g.fillRect(k.x + 2, top + kh - 6, k.w - 4, 3); }
-      const cx = k.x + k.w / 2, onDark = bad || (t && (t.h === 'R' || k.black)) || (k.black && !t);
+      const cx = k.x + k.w / 2, onDark = bad || (!down && ((t && (t.h === 'R' || k.black)) || (k.black && !t)));
       g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       g.fillStyle = onDark ? INK.ivory : INK.ink;
       if (bad) { g.font = font(Math.min(22, k.w * 0.8), 800); g.fillText('×', cx, top + kh - 12); return; }
-      if (t && due && down) { // this key of the chord is already down
-        g.beginPath(); g.arc(cx, top + kh - 34, Math.min(6, k.w * 0.22), 0, 7); g.fill();
+      const nx = !t && next.get(p);
+      if (nx) { // coming up next: a small tab in the hand's colour, clearly less than a key that is due now
+        const y = k.black ? top + kh - 24 : top + bh + 5;
+        g.save();
+        g.fillStyle = INK.ink; pill(g, k.x + k.w * 0.14, y, k.w * 0.72, 13, 6); g.fill();
+        g.fillStyle = INK[nx.h]; pill(g, k.x + k.w * 0.14 + 1.5, y + 1.5, k.w * 0.72 - 3, 10, 5); g.fill();
+        g.restore();
       }
       const hint = this.letters.get(p);
       if (hint && k.w > 11) { g.font = font(Math.min(14, k.w * 0.6), 700); g.fillText(hint, cx, top + kh - (k.black ? 10 : 30)); }
@@ -240,6 +285,9 @@ export class Stage {
     };
     for (const [p, k] of this.key) if (!k.black) paint(p, k, h - top - 1);
     for (const [p, k] of this.key) if (k.black) paint(p, k, bh);
+    // The same heavy line between groups, carried down onto the keys.
+    g.fillStyle = INK.lacquer;
+    for (const [p, k] of this.key) if (p % 12 === 0 && p > this.lo) g.fillRect(k.x - 2, top, 4, h - top);
     // Red felt where paper meets keys, as on a real piano.
     g.fillStyle = INK.felt; g.fillRect(0, 0, w, top);
     g.fillStyle = 'rgba(16,35,29,.28)'; g.fillRect(0, top - 2, w, 2);
